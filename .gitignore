@@ -1,0 +1,10 @@
+.Rhistory
+.RData
+.Rproj.user/
+renv/library/
+renv/staging/
+results/raw/
+results/pilot/
+data/raw/
+*.log
+.DS_Store
