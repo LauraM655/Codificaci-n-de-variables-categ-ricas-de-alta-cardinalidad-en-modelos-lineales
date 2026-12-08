@@ -8,7 +8,7 @@
 }
 
 for (.f in c("00_packages.R", "config.R", "dgp.R", "encoders.R",
-             "methods.R", "metrics.R", "runner.R", "plots.R")) {
+             "methods.R", "metrics.R", "runner.R", "plots.R", "saber.R")) {
   source(file.path(.proj_root, "R", .f))
 }
 rm(.f)

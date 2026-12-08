@@ -20,6 +20,7 @@
    - **DML con cross-fitting** corrige parcialmente la confusión (sesgo +0.235, +0.068, +0.007 frente a +0.297, +0.126, +0.033 del RE) y es casi válido solo con $N/K=20$.
    - **GLMM-FCV y TE-CV por momentos son indistinguibles** en este diseño.
    - **Predicción:** con $\rho=0$ gana RE; con $\rho=0.5$, RE+Mundlak y TE-CV/GLMM-CV empatan (diferencias ≤ 0.01).
+   - **Saber 11 (2025-2):** los datos reales están en el régimen de confusión fuerte (pendiente *within* −4.65, *between* +24.49). Con $N/K=2$, RE, TE-CV y DML dan un efecto de estrato **positivo** (+0.3 a +1.5) cuando el efecto *within* es negativo (−4.6): inversión de signo. OLS-dummy y RE+Mundlak son estables y RE+Mundlak predice mejor en las 6 celdas (hasta 16.5 % menos de MSE que OLS con $N/K=2$).
 4. **Mensaje de fondo.** En un modelo lineal, el encoding es un procedimiento en dos etapas (plug-in) que aproxima, peor, lo que el modelo mixto hace en una sola etapa con verosimilitud conjunta. Se justifica cuando el modelo final no admite efectos aleatorios, y entonces con CV; $\hat\beta$ e IC solo deben interpretarse con OLS-dummy o RE+Mundlak.
 
 ---
@@ -119,6 +120,8 @@ Consecuencias: (i) **no depende de $K$**: con $n$ fijo el estimador es inconsist
 
 Las diferencias (≤ 0.012) se deben a efectos de $K$ finito. (Derivación: `docs/derivacion_sesgo_te.md`.)
 
+**Alcance de «$-\beta/n$».** El factor de atenuación general es $\lambda=V_{\tilde x}/\big(V_{\tilde x}+V_{\bar x}(1-r^2)\big)$, con $r=\mathrm{Corr}(\bar x,e)$. Solo se reduce a $1-1/n$ cuando $e$ absorbe casi toda la variación entre grupos de $x$ ($\rho=0$, donde $V_{\bar x}=1/n$, o $\rho$ alto con $\tau$ grande como en la simulación). Si la variación entre grupos de $x$ es grande y $e$ la explica poco, la atenuación **no desaparece con $n$**. Comprobación con Saber 11 (5.4): ICC del estrato 0.229, $n\approx87$ por colegio y $r\approx0.27$ dan $\lambda\approx0.78$, es decir $\hat\beta_{TE}\approx0.78\,\hat\beta_W\approx-3.6$, frente a −3.70 observado. (Cálculo aproximado, con la correlación entre medias de todos los colegios, sin ponderar.)
+
 ### 3.4 Qué mitiga la CV y qué no
 *Mitiga:* el esquema out-of-fold rompe la dependencia entre $y_i$ y $\tilde z_i$ (elimina el sesgo de sobreajuste). *No mitiga:* (i) el sesgo de regularización: el score no es ortogonal, así que con $\rho\neq0$ queda confusión residual; (ii) la incertidumbre de la primera etapa en el SE; (iii) con $N/K$ pequeño, muchos niveles faltan en el complemento de cada pliegue y se imputan a la media global; (iv) con $K\propto N$ el error por nivel no desaparece, y la condición de tasas del DML no se cumple.
 
@@ -212,6 +215,45 @@ Con $\rho=0.5$ el tipo I de RE sube con $K$: 0.212, 0.590, 0.913 ($K=20,100,500$
 3. **DML** reduce el sesgo de regularización, pero con $N/K$ pequeño sigue sin ser válido; solo con $N/K=20$ alcanza tipo I 0.098 y cobertura 0.92.
 4. **GLMM-FCV (REML) y TE-CV (momentos)** coinciden hasta el tercer decimal: la estimación de $\tau^2$ no es el factor relevante.
 
+### 5.4 Aplicación a Saber 11 (periodo 2025-2)
+
+**Datos.** 576 213 registros; 547 381 con `estu_estudiante = ESTUDIANTE`; tras exigir puntaje, estrato 1–6 (se excluye «Sin Estrato») y colegio, quedan $N=462\,110$ estudiantes en $K=10\,645$ colegios ($N/K$ medio 43.4, mediana 27; 25 % de los colegios tiene ≤ 13 estudiantes y 5 % ≤ 4). Estructura: ICC del puntaje global 0.353, ICC del estrato 0.229, pendiente *within* −4.65 puntos por nivel de estrato y *between* +24.49; correlación entre medias de colegio 0.273. Es el régimen $\rho\neq0$ fuerte de la simulación.
+
+**Diseño.** Población de muestreo: colegios con ≥ 40 estudiantes (3 958 colegios, 346 259 estudiantes; estrato estandarizado, $\beta$ en puntos por 1 DE). Celdas: $K\in\{100,500\}$ colegios × $N/K\in\{2,5,20\}$ estudiantes de entrenamiento por colegio (balanceado), $B=200$ submuestras por celda, 10 métodos; prueba: 20 estudiantes distintos por colegio. Referencia: ajuste con todos los estudiantes de la población. **No se evalúan sesgo verdadero ni cobertura** (el parámetro verdadero es desconocido): solo estabilidad (DE entre submuestras), discrepancia con la referencia, ancho del IC y error de predicción.
+
+**Referencia (todos los estudiantes, EE entre paréntesis).** OLS-dummy y RE+Mundlak −4.62 (0.085); DML −4.60 (0.084); RE −4.39 (0.085); JS, TE ingenuo y suavizado −3.70 (0.076); TE-CV −3.54 y GLMM-CV −3.53 (0.077).
+
+**$\hat\beta$ en submuestras, $K=500$ (media y DE entre submuestras)**
+
+| Método | $N/K=2$ | $N/K=5$ | $N/K=20$ |
+|---|---|---|---|
+| OLS-dummy = RE+Mundlak | −4.99 (2.14) | −4.81 (1.10) | −4.89 (0.52) |
+| RE | **+1.08** (1.75) | −1.69 (1.10) | −3.97 (0.52) |
+| JS = TE ingenuo = TE-EB | −1.93 (0.83) | −3.04 (0.71) | −3.71 (0.41) |
+| TE-CV | **+1.54** (1.59) | −0.98 (0.97) | −3.06 (0.45) |
+| GLMM-CV | **+1.48** (1.65) | −0.94 (0.96) | −3.06 (0.44) |
+| DML | **+0.32** (1.64) | −2.93 (1.07) | −4.68 (0.53) |
+
+Con $K=100$ el patrón es el mismo con mayor dispersión (OLS: −5.77 (4.51), −5.01 (2.65), −4.81 (1.21); RE: +0.62, −1.90, −3.90; DML: −0.32, −3.10, −4.62).
+
+**MSE de prueba, $K=500$** (menor es mejor)
+
+| Método | $N/K=2$ | $N/K=5$ | $N/K=20$ |
+|---|---|---|---|
+| OLS-dummy | 2 823 | 2 246 | 1 966 |
+| RE | 2 390 | 2 155 | 1 960 |
+| **RE+Mundlak** | **2 357** | **2 137** | **1 957** |
+| JS / TE ingenuo | 2 845 | 2 264 | 1 976 |
+| TE-CV / GLMM-CV | 2 389 | 2 163 | 1 968 |
+| DML | 2 384 | 2 153 | 1 960 |
+
+**Lectura.**
+1. **Inversión de signo.** Con $N/K=2$, RE, TE-CV, GLMM-CV y DML estiman un efecto de estrato positivo (+0.3 a +1.5) cuando el efecto *within* es −4.6. Es la confusión de nivel de 3.2 con datos reales: el estimador *between* (+24.49) contamina a los métodos que contraen. Se corrige solo al crecer $N/K$ (RE: +1.08 → −1.69 → −3.97).
+2. **OLS-dummy y RE+Mundlak coinciden exactamente** en $\hat\beta$ y son los únicos cercanos a la referencia en todas las celdas. DML solo se les acerca con $N/K=20$ (−4.68), como en la simulación.
+3. **Atenuación de los TE con fuga:** ≈ 20 % ya en la referencia (−3.70 vs. −4.62) aunque $n\approx87$, y 61 % con $N/K=2$. Es mucho mayor que $\beta/n$; lo explica el factor $\lambda$ de 3.3. Sus DE son la mitad de las de OLS (0.83 vs. 2.14 con $N/K=2$): estabilidad aparente alrededor de un valor equivocado.
+4. **Predicción:** RE+Mundlak es el mejor en las 6 celdas (con $K=500$ y $N/K=2$, 16.5 % menos MSE que OLS; 4.9 % con $N/K=5$; 0.5 % con $N/K=20$). JS y TE ingenuo no mejoran a OLS con $N/K=2$ (2 845 vs. 2 823), igual que en la simulación.
+5. **Advertencia sobre la referencia.** El ajuste completo pondera cada colegio por su tamaño y el submuestreo balanceado lo hace por igual; si las pendientes por colegio son heterogéneas, hasta los estimadores *within* se desvían (OLS −0.26 con $K=500$, $N/K=20$, con error Monte Carlo ≈ 0.04). Es una explicación probable, no probada, y conviene tomarla como piso de ruido de la discrepancia, no como sesgo del método.
+
 ---
 
 ## 6. Justificación: por qué importan estos resultados y encoding frente a modelo mixto
@@ -245,7 +287,7 @@ Su resultado (one-hot es óptimo cuando el modelo aplica transformaciones afines
 
 ## 7. Protocolo para el contraste empírico con Saber 11 (Objetivo 5)
 
-**Datos (por confirmar con el archivo real):** $Y$ = puntaje global; $C$ = establecimiento (alternativa: municipio); $x$ = estrato. Hay que verificar nombres de columnas y cantidad de niveles.
+**Estado: ejecutado con la base 2025-2 (único periodo, como en el anteproyecto); resultados en 5.4.** Datos: $Y$ = `punt_global`; $C$ = `cole_cod_dane_establecimiento`; $x$ = `fami_estratovivienda` (1–6, numérica).
 
 1. **Referencia poblacional.** Ajustar los métodos con todos los estudiantes del periodo: $\hat\beta_{pob}$, su SE y predicciones base.
 2. **Submuestreos.** Extraer submuestras de estudiantes dentro de colegios variando $N/K$ ($\approx2$, 5, 20) y el desbalance, imitando los regímenes de la simulación; repetir varias veces por régimen.
@@ -287,17 +329,17 @@ Su resultado (one-hot es óptimo cuando el modelo aplica transformaciones afines
 
 ## 9. Próximos pasos y calendario
 
-**Hecho:** piloto, corrida principal (10 métodos), corrida nula, verificación de reproducibilidad, resúmenes y zip plots.
+**Hecho:** piloto, corrida principal (10 métodos), corrida nula, verificación de reproducibilidad, resúmenes, zip plots y aplicación a Saber 11.
 
 **Pendiente, en orden de prioridad**
-1. **Aplicación a Saber 11** (protocolo en la sección 7): falta el archivo y los nombres de las columnas.
+1. **Aplicación a Saber 11:** ejecutada (5.4). Opcional si hay tiempo: variante con tamaños desbalanceados y municipio como nivel alternativo.
 2. **Elegir 3–4 figuras del artículo** (sesgo, cobertura, tipo I y predicción por $N/K$ y $\rho$; un zip plot con $K=500$, $N/K=2$, $\rho=0.5$).
 3. **Redactar el artículo** (≤ 10 páginas sin referencias) con las secciones 3–8 de este informe.
 4. **Diapositivas** (8 minutos): 4 mensajes: (i) sesgo $-\beta/n$ del TE y por qué desaparece bajo $H_0$; (ii) confusión de RE con $\rho\neq0$ y la solución de Mundlak; (iii) encoding frente a modelo mixto; (iv) la guía.
 
 | Fecha | Meta |
 |---|---|
-| 8 dic | Archivo de Saber 11; scripts de la aplicación |
+| 8 dic | Aplicación a Saber 11 ejecutada; empezar a redactar Resultados |
 | 9 dic | Quiz 4 (día ligero) |
 | 10 dic | Aplicación Saber 11; redacción de Resultados |
 | 11 dic | Figuras finales; redacción de Metodología y Marco teórico |
@@ -318,7 +360,7 @@ Su resultado (one-hot es óptimo cuando el modelo aplica transformaciones afines
 
 ## 10. Limitaciones
 
-Alcance en regresión gaussiana (clasificación queda como trabajo futuro); un solo DGP con una covariable; $\sigma^2$ y $\beta$ fijos (un solo valor de $\beta\neq0$: el sesgo del TE es proporcional a $\beta$); niveles no vistos fuera de la simulación; inferencia de `lmer` con Wald-z sin corrección de grados de libertad (tipo I 0.058–0.061 con $K=20$, $N/K=2$); el sesgo del TE se derivó para el caso balanceado y la fórmula de sesgo del RE usa varianzas verdaderas; no se calcularon MCSE del exceso de MSE ni del MSE de niveles, por lo que diferencias ≤ 0.01 en predicción se interpretan como empates; los promedios de las tablas mezclan escenarios heterogéneos ($K$, $\tau^2/\sigma^2$, balance).
+Alcance en regresión gaussiana (clasificación queda como trabajo futuro); un solo DGP con una covariable; $\sigma^2$ y $\beta$ fijos (un solo valor de $\beta\neq0$: el sesgo del TE es proporcional a $\beta$); niveles no vistos fuera de la simulación; inferencia de `lmer` con Wald-z sin corrección de grados de libertad (tipo I 0.058–0.061 con $K=20$, $N/K=2$); el sesgo del TE se derivó para el caso balanceado y la fórmula de sesgo del RE usa varianzas verdaderas; no se calcularon MCSE del exceso de MSE ni del MSE de niveles, por lo que diferencias ≤ 0.01 en predicción se interpretan como empates; los promedios de las tablas mezclan escenarios heterogéneos ($K$, $\tau^2/\sigma^2$, balance). En Saber 11: estrato tratado como numérico lineal, un solo periodo, submuestras balanceadas y referencia ponderada por tamaño de colegio.
 
 ---
 

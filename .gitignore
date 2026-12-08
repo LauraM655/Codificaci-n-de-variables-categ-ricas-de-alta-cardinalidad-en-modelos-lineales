@@ -9,3 +9,5 @@ data/raw/
 *.log
 .DS_Store
 results/raw_null/
+data/processed/
+results/saber/raw/

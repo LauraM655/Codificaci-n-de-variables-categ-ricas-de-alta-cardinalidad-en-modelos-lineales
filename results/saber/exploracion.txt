@@ -1,0 +1,46 @@
+
+== Lectura ==
+Filas: 576213 | columnas leídas: 7 
+
+Periodo:
+
+ 20252 
+576213 
+
+estu_estudiante:
+
+ESTUDIANTE INDIVIDUAL 
+    547381      28832 
+
+fami_estratovivienda:
+
+  Estrato 1   Estrato 2   Estrato 3   Estrato 4   Estrato 5   Estrato 6 
+     123579      165210      122396       36109       10403        4455 
+Sin Estrato        <NA> 
+      26776       87285 
+
+punt_global:
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+    0.0   213.0   252.0   255.5   294.0   500.0 
+
+NA en cole_cod_dane_establecimiento: 28832 
+
+== Filtros ==
+Inicial: 576213 | solo ESTUDIANTE: 547381 | con puntaje, estrato 1-6 y colegio: 462110
+
+== Colegios (K) y tamaños (N/K) ==
+K = 10645 | N = 462110 | N/K medio = 43.4 
+Cuantiles de estudiantes por colegio:
+  0%   5%  25%  50%  75%  95% 100% 
+   1    4   13   27   58  132  788 
+Colegios con >= 2 estudiantes: 10481
+Colegios con >= 7 estudiantes: 9561
+Colegios con >= 22 estudiantes: 6206
+Colegios con >= 40 estudiantes: 3958
+Municipios distintos: 1117 
+
+== Correlaciones intra-colegio (ICC por momentos) ==
+ICC de punt_global: 0.353 | ICC de estrato: 0.229
+Pendiente within (OLS con dummies): -4.65 | pendiente between (medias por colegio): 24.49
+Cor(media estrato, media puntaje) entre colegios: 0.273
+Si within y between difieren mucho, hay confusión de nivel (rho != 0): el caso donde RE sin Mundlak sesga.

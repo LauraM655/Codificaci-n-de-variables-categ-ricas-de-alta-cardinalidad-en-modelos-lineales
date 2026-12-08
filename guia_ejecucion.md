@@ -1,12 +1,10 @@
 # Guía de ejecución: de cero a resultados
 
-Todos los comandos se corren desde la **raíz del repo** (`encoding-alta-cardinalidad/`). Suponen que ya
-copiaron al repo los archivos del último zip (R/metrics.R, encoders.R, methods.R, runner.R, plots.R;
-scripts/03, 04, 05; .gitignore; README; docs/).
+Todos los comandos se corren desde la **raíz del repo** (`encoding-alta-cardinalidad/`). Suponen que ya copiaron al repo los archivos del último zip (R/metrics.R, encoders.R, methods.R, runner.R, plots.R; scripts/03, 04, 05; .gitignore; README; docs/).
 
 ## Orden de ejecución
 
-```bash
+``` bash
 # 0. Entorno (una sola vez por máquina)
 Rscript scripts/00_setup.R
 
@@ -36,15 +34,20 @@ Rscript scripts/04_summarize.R results/raw_null null
 
 # 8. Zip plots de escenarios críticos
 Rscript scripts/07_zip_plots.R
+
+# 9. Lee solo las 7 columnas necesarias, limpia y guarda data/processed/saber_clean.rds
+Rscript scripts/08_saber_exploracion.R
+
+# 10. Submuestreos: 6 celdas (K = 100 y 500, N/K = 2, 5 y 20) × 200 réplicas × 10 métodos
+Rscript scripts/09_saber_aplicacion.R 3 200
 ```
 
-Sustituyan `3` por el número de núcleos que quieran usar (déjenle uno libre al sistema).
-Los resultados no cambian con el número de núcleos.
+Sustituyan `3` por el número de núcleos que quieran usar (déjenle uno libre al sistema). Los resultados no cambian con el número de núcleos.
 
 ## Qué hace cada archivo
 
 | Archivo | Función |
-|---|---|
+|------------------------------------|------------------------------------|
 | `R/00_packages.R` | Carga lme4, dplyr, tidyr, ggplot2, parallel |
 | `R/config.R` | Parámetros del diseño (`config`) y `make_grid()` con los 72 escenarios |
 | `R/dgp.R` | Proceso generador: tamaños de grupo (balanceado/desbalanceado), datos de entrenamiento y prueba |
@@ -68,15 +71,15 @@ Los resultados no cambian con el número de núcleos.
 
 ## Qué esperar
 
-- **Smoke test:** al final imprime una tabla con 10 métodos y `fail_rate = 0`.
-- **Tiempo:** la corrida anterior (8 métodos) tardó ≈ 20 min con 3 núcleos; `te_glmm_cv` añade 6 ajustes `lmer` por réplica, así que el paso 2 le dice la cifra real.
-- **Archivos que salen:** `results/summary/summary.csv`, `summary_null.csv` y figuras en `results/figures/` (principal) y `results/figures/null/`.
-- **Qué no subir a GitHub:** `results/raw*`, `results/pilot`. Sí subir `renv.lock`, `results/summary/*.csv` y `results/figures/`.
+-   **Smoke test:** al final imprime una tabla con 10 métodos y `fail_rate = 0`.
+-   **Tiempo:** la corrida anterior (8 métodos) tardó ≈ 20 min con 3 núcleos; `te_glmm_cv` añade 6 ajustes `lmer` por réplica, así que el paso 2 le dice la cifra real.
+-   **Archivos que salen:** `results/summary/summary.csv`, `summary_null.csv` y figuras en `results/figures/` (principal) y `results/figures/null/`.
+-   **Qué no subir a GitHub:** `results/raw*`, `results/pilot`. Sí subir `renv.lock`, `results/summary/*.csv` y `results/figures/`.
 
 ## Si algo falla
 
 | Síntoma | Causa probable | Qué hacer |
-|---|---|---|
+|------------------------|------------------------|------------------------|
 | El smoke test falla en el paso 5 con `te_glmm_cv` o `dml_cf` | Código nuevo no probado | Enviar el mensaje de error completo |
 | `fail_rate > 0` en algún método nuevo | Error capturado en réplicas | Enviar `summary.csv` filtrado por ese método |
 | `06_check_reproduce.R` imprime diferencias | Algún método viejo cambió de resultado | No continuar; enviar la salida |
