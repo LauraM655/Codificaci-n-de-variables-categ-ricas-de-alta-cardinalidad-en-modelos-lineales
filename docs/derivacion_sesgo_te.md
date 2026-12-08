@@ -35,3 +35,23 @@ cuando K → ∞, y como el SE decrece como 1/√(Kn), el cociente sesgo/SE crec
 | 2 | 20 | −0.024 | −0.025 |
 
 Las diferencias menores (≤ 0.012) se deben a efectos de K finito. La fórmula es un límite en K.
+
+
+## Extensión a ρ ≠ 0 (balanceado) y corolario bajo H0
+
+La identidad y_gj = e_g + β x̃_gj + ε̃_gj sigue valiendo. Como x̃ = √(1−ρ²) w̃ es independiente de (x̄, u, ε̄), la prueba se repite con
+V_x̃ = (1−ρ²)(1−1/n), V_x̄ = ρ² + (1−ρ²)/n, C = Cov(x̄, e) = β V_x̄ + ρτ, V_e = β² V_x̄ + τ² + σ²/n + 2βρτ:
+
+  plim β̂_TE = β · V_x̃ / ( V_x̃ + V_x̄ − C²/V_e ).
+
+**Corolario (H0).** Si β = 0, entonces y = e + ε̃ con ε̃ independiente de (x, e), y β̂_TE → 0 aun con ρ ≠ 0:
+el sesgo de atenuación es proporcional a β y el contraste de H0: β = 0 conserva su tamaño (simulación nula: 0.04–0.054).
+
+**Verificación (TE ingenuo, balanceado, β = 0.5, σ² = 1; simulado / fórmula):**
+
+| ρ | τ²/σ² | N/K = 2 | N/K = 5 | N/K = 20 |
+|---|---|---|---|---|
+| 0 | 0.5 | −0.229 / −0.235 | −0.090 / −0.095 | −0.025 / −0.025 |
+| 0 | 2 | −0.232 / −0.244 | −0.094 / −0.098 | −0.024 / −0.025 |
+| 0.5 | 0.5 | −0.226 / −0.235 | −0.089 / −0.092 | −0.022 / −0.023 |
+| 0.5 | 2 | −0.223 / −0.229 | −0.082 / −0.087 | −0.021 / −0.021 |

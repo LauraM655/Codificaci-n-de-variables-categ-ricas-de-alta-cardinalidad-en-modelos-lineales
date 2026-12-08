@@ -9,8 +9,8 @@ new <- load_raw("results/raw")
 key  <- c("scenario_id", "rep", "method")
 cols <- intersect(names(old), names(new))
 new8 <- new[new$method %in% unique(old$method), cols]
-o <- old[do.call(order, old[key]), cols]; rownames(o) <- NULL
-n <- new8[do.call(order, new8[key]), cols]; rownames(n) <- NULL
+o <- old[order(old$scenario_id, old$rep, old$method), cols]; rownames(o) <- NULL
+n <- new8[order(new8$scenario_id, new8$rep, new8$method), cols]; rownames(n) <- NULL
 
 cat("Filas antiguas:", nrow(o), "| filas nuevas comparables:", nrow(n), "\n")
 res <- all.equal(o, n)

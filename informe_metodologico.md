@@ -4,7 +4,7 @@
 *Laura K. Martínez Castiblanco · Nicolás Suárez Gutiérrez — Maestría en Estadística, UNAL, Modelos Lineales*
 *Estado a 7 de diciembre de 2026. Entrega: 15 de diciembre (23:59). Exposición: 16 de diciembre (8 min).*
 
-> **Aviso de honestidad sobre el estado del código.** Las corridas del piloto y la principal (72 escenarios × R = 500, 8 métodos) **sí se ejecutaron** y sus resultados están en la sección 5. Las ampliaciones descritas en 3.5, 4 y 9 (métodos `te_glmm_cv` y `dml_cf`, corrida nula con β = 0, MCSE completos, cobertura libre de sesgo exacta, zip plots) **están escritas pero no se han ejecutado**; hay que correr primero `scripts/01_smoke_test.R`. Los números de la sección 5 provienen de `results/summary/summary.csv` (8 métodos). La cobertura libre de sesgo que aparece allí es una aproximación calculada a partir de ModSE/EmpSE, no el valor exacto.
+> **Estado a 7 de diciembre (23:30).** Ejecutados: piloto, **corrida principal** (72 escenarios × R = 500 × 10 métodos, 0 fallas), **corrida nula** (β = 0, mismas semillas) y la verificación de reproducibilidad (al añadir `te_glmm_cv` y `dml_cf`, las 288 000 filas de los 8 métodos originales se reproducen exactamente). Pendientes: aplicación a Saber 11, figuras finales y redacción del artículo. No se calcularon MCSE del exceso de MSE de prueba ni del MSE de niveles.
 > La bibliografía de la sección 11 sigue la del anteproyecto (numeración [1]–[17]); las referencias adicionales que usa este informe están marcadas con ‡.
 
 ---
@@ -12,38 +12,40 @@
 ## 1. Resumen ejecutivo
 
 1. **Pregunta.** Cuando una variable categórica tiene $K$ grande y $N/K$ pequeño, ¿qué pasa con la estimación, la inferencia y la predicción según se la codifique (dummy/MCO, efectos aleatorios, James–Stein, target encoding ingenuo/suavizado/CV) o se la modele como parte aleatoria de un modelo mixto?
-2. **Diseño.** Simulación Monte Carlo factorial, 72 escenarios ($K\in\{20,100,500\}$, $N/K\in\{2,5,20\}$, $\tau^2/\sigma^2\in\{0.5,2\}$, $\rho\in\{0,0.5\}$, balanceado/desbalanceado), $R=500$, bajo el estándar ADEMP de Morris, White & Crowther (2019).
+2. **Diseño.** Simulación Monte Carlo factorial, 72 escenarios ($K\in\{20,100,500\}$, $N/K\in\{2,5,20\}$, $\tau^2/\sigma^2\in\{0.5,2\}$, $\rho\in\{0,0.5\}$, balanceado/desbalanceado), $R=500$, 10 métodos, bajo el estándar ADEMP de Morris, White & Crowther (2019). Se simula con $\beta=0.5$ (estimación, cobertura, predicción) y con $\beta=0$ (error tipo I), con las mismas semillas.
 3. **Hallazgos centrales.**
-   - Solo **OLS-dummy** y **RE+Mundlak** tienen inferencia válida en todo el diseño (cobertura 0.945–0.955).
-   - **RE sin Mundlak** es el más eficiente con $\rho=0$ (RMSE 13 % menor que OLS con $N/K=2$), pero con $\rho=0.5$ sesga $\hat\beta$ (+0.30, +0.13, +0.03 para $N/K=2,5,20$). Derivé una fórmula aproximada del sesgo que coincide con la simulación.
-   - **Target encoding con fuga** (ingenuo, suavizado, JS) tiene sesgo de atenuación $\approx -\beta/n$ **que no desaparece al crecer $K$**: la cobertura cae a ≈ 0 con $K=500$. Derivé el límite exacto del sesgo y coincide con la simulación (diferencias ≤ 0.012).
-   - **TE con CV** elimina la fuga (válido con $\rho=0$) pero **no** el confundimiento (con $\rho=0.5$ se comporta como el RE sin Mundlak).
-   - Para **predecir**, el modelo mixto usado directamente (RE+Mundlak) iguala o supera a todas las variantes de encoding con $N/K$ pequeño (empata con TE-CV solo con $\rho=0.5$).
-4. **Mensaje de fondo.** En un modelo lineal, el encoding es un procedimiento en dos etapas (plug-in) que aproxima, peor, lo que el modelo mixto hace en una sola etapa con verosimilitud conjunta. El encoding solo se justifica cuando el modelo final no admite efectos aleatorios.
+   - **OLS-dummy y RE+Mundlak** son los únicos con inferencia válida en todo el diseño: cobertura 0.945–0.955 y error tipo I ≈ 0.05 (RE+Mundlak llega a 0.058–0.061 con $K=20$, $N/K=2$, por el Wald-z de `lmer`).
+   - **Con $\rho=0.5$, RE, TE-CV y GLMM-CV sesgan $\hat\beta$** (+0.30, +0.13, +0.03 para $N/K=2,5,20$) **y su error tipo I se infla** (0.37–0.77, y hasta 0.96 con $K=500$). CV quita la fuga pero no el confundimiento.
+   - **Target encoding con fuga** (ingenuo, suavizado, JS): sesgo de atenuación $\approx-\beta/n$ (fórmula exacta verificada, también con $\rho\neq0$) que no desaparece al crecer $K$; la cobertura cae a ≈ 0 con $K=500$. **Pero su error tipo I es nominal (0.04–0.054) incluso con $\rho=0.5$**: la hipótesis inicial de que la fuga inflaría el tipo I **se refutó**. La causa es que, bajo $\beta=0$, $y=e+\tilde\varepsilon$ con $\tilde\varepsilon$ independiente de $(x,e)$, y el sesgo de atenuación es proporcional a $\beta$. El contraste de $H_0:\beta=0$ es válido y de potencia comparable a OLS, pero $\hat\beta$ y su IC no.
+   - **DML con cross-fitting** corrige parcialmente la confusión (sesgo +0.235, +0.068, +0.007 frente a +0.297, +0.126, +0.033 del RE) y es casi válido solo con $N/K=20$.
+   - **GLMM-FCV y TE-CV por momentos son indistinguibles** en este diseño.
+   - **Predicción:** con $\rho=0$ gana RE; con $\rho=0.5$, RE+Mundlak y TE-CV/GLMM-CV empatan (diferencias ≤ 0.01).
+4. **Mensaje de fondo.** En un modelo lineal, el encoding es un procedimiento en dos etapas (plug-in) que aproxima, peor, lo que el modelo mixto hace en una sola etapa con verosimilitud conjunta. Se justifica cuando el modelo final no admite efectos aleatorios, y entonces con CV; $\hat\beta$ e IC solo deben interpretarse con OLS-dummy o RE+Mundlak.
 
 ---
 
 ## 2. Evaluación del proyecto frente a las consideraciones recibidas
 
-| # | Consideración | Estado actual | Acción tomada / pendiente |
-|---|---|---|---|
-| 1 | Marco unificado: cada método como matriz de diseño/estimador con parámetro de contracción y estimando propio | Los 8 métodos implementados coinciden con la tabla propuesta; el estimando de nivel es $\alpha_l=\beta_0+u_l$ en todos | Se adopta la tabla (sección 3.1) como núcleo del marco teórico |
-| 2 | Sesgo por confusión al contraer ($\rho\neq0$) | Confirmado empíricamente (RE y TE-CV: +0.30 con $N/K=2$) | Se añadió la fórmula aproximada de sesgo del RE (3.2) |
-| 3 | Fuga de información y regresor generado distorsionan SE, cobertura y error tipo I | La **cobertura** sí colapsa, pero la causa dominante es el **sesgo**, no el SE: ModSE/EmpSE ≈ 0.90–0.94 con $N/K=2$ y ≈ 1.00 con $N/K=20$; cobertura libre de sesgo (aprox.) 0.92–0.95 | **Matiz a la consideración**: la narrativa debe decir «sesgo de atenuación + SE ligeramente subestimado», con el sesgo como causa principal. Se añadió `cover_be` exacto al resumen |
-| 4 | Error tipo I bajo $\beta=0$ | Solo se tenía $1-$cobertura (dualidad, $H_0$ en el valor verdadero con $\beta=0.5$) | **Corrida nula** `scripts/05_run_null.R` (mismas semillas, $\beta=0$). Hipótesis a contrastar: como el sesgo de atenuación es $\propto\beta$, con $\beta=0$ el TE con $\rho=0$ podría verse «aceptable» en tipo I, mientras que con $\rho=0.5$ el confundimiento sí lo infla |
-| 5 | CV no da ortogonalidad de Neyman | Confirmado: `te_cv` sesga igual que RE con $\rho=0.5$ | Se añadió `dml_cf` (partialling-out con cross-fitting) como extensión que sí usa un score ortogonal |
-| 6 | GLMM-FCV de Pargent et al. | `te_cv` usaba suavizado EB por momentos, no el LMM | Se añadió `te_glmm_cv` (LMM intercepto-aleatorio por pliegue, REML) |
-| 7 | ADEMP y MCSE de cada métrica | Teníamos MCSE solo de la cobertura | `summarise_results` ahora reporta MCSE de sesgo, EmpSE, ECM, ancho y cobertura; ModSE corregido a $\sqrt{\overline{\widehat{Var}}}$ |
-| 8 | $R=500$ suficiente | Sí: MCSE máximo observado de la cobertura = 0.022 (cobertura ≈ 0.5) y ≈ 0.011 en cobertura 0.95 | Se reporta en el pie de tablas; con los estados del RNG se puede ampliar $R$ solo en escenarios clave |
-| 9 | Semilla única, estados del RNG, flujos independientes, emparejamiento | Ya: flujo L'Ecuyer-CMRG por escenario y sub-flujo por réplica; mismos datos para todos los métodos; ningún método fija semilla | Ahora se guardan los estados (`states_XXX.rds`); extender $R$ reproduce las primeras 500 réplicas |
-| 10 | *Fake-data simulation* previa | El smoke test valida DGP, encoders y OLS-within = `lm`; la cobertura de OLS en 576 filas (0.94–0.96) hace de validación | Citar esto en la metodología |
-| 11 | Gráficos: nested-loop, lollipop, zip | Tenemos paneles por facetas | Se añadió `plot_zip()`; pendiente nested-loop y lollipop de escenarios clave |
-| 12 | Aplicación a Saber 11 con submuestreos y métricas válidas | Pendiente (falta el archivo) | Protocolo en la sección 7 |
-| 13 | Guía de selección por propósito (inferencia vs. predicción) | Borrador previo | Versión refinada con resultados en la sección 8 |
+| # | Consideración | Resultado |
+|---|---|---|
+| 1 | Marco unificado de métodos y estimandos | Adoptado (3.1); $\alpha_l=\beta_0+u_l$ en todos |
+| 2 | Sesgo por confusión al contraer ($\rho\neq0$) | **Confirmado**: RE y TE-CV +0.30 con $N/K=2$; fórmula aproximada en 3.2 |
+| 3 | Fuga + regresor generado distorsionan SE, cobertura y error tipo I | **Parcialmente confirmado.** Cobertura: sí, pero principalmente por **sesgo** (cobertura libre de sesgo 0.92–0.95; ModSE/EmpSE 0.90–0.94 con $N/K=2$). Tipo I: **no** se infla con la fuga (0.04–0.054) |
+| 4 | Error tipo I bajo $\beta=0$ | **Corrida nula ejecutada.** Resultado inesperado y útil: el sesgo de atenuación es $\propto\beta$, por eso desaparece bajo $H_0$ (3.3) |
+| 5 | CV no da ortogonalidad de Neyman | **Confirmado**: TE-CV y GLMM-CV sesgan igual que RE con $\rho=0.5$; el DML corrige solo en parte |
+| 6 | GLMM-FCV de Pargent | Implementado; resultados **idénticos en la práctica** al TE-CV por momentos (cobertura 0.951 vs. 0.950; sesgo 0.005 vs. 0.006) |
+| 7 | MCSE de cada métrica | Añadido al resumen (sesgo, EmpSE, ECM, ancho, cobertura); falta el de predicción y niveles |
+| 8 | $R=500$ suficiente | Sí: MCSE máximo de la cobertura 0.022 (p ≈ 0.5), ≈ 0.011 con cobertura 0.95; del tipo I 0.012–0.022 |
+| 9 | Semilla única, estados del RNG, flujos, emparejamiento | Cumplido; reproducibilidad exacta verificada |
+| 10 | Validación previa (*fake-data*) | Smoke test + cobertura de OLS (0.94–0.96 en 72 escenarios) |
+| 11 | Gráficos: zip, nested-loop, lollipop | Zip plots generados; pendiente elegir 3–4 figuras para el artículo |
+| 12 | Saber 11 | Pendiente (protocolo en la sección 7) |
+| 13 | Guía de selección por propósito | Actualizada (sección 8) |
 
-**Diferencias respecto a las consideraciones, para decidir con criterio:**
-- Las consideraciones recomiendan `GLMM-5CV` como opción principal para predecir con $N/K$ pequeño. Nuestros resultados indican que, **en un modelo lineal**, usar el modelo mixto directamente (RE o RE+Mundlak) predice mejor que el encoding con CV (exceso de MSE 0.35 vs. 0.40 con $N/K=2$, balanceado). El encoding GLMM-CV sigue siendo la opción para **modelos finales no lineales** (árboles, GBM, redes), que es el contexto de Pargent et al.
-- Las consideraciones dicen que Dummy/MCO «pierde precisión» con $N/K$ pequeño. Es cierto para la eficiencia, pero la inferencia de OLS es válida (cobertura 0.95) y RE+Mundlak da el **mismo** $\hat\beta$ que OLS con mejores niveles y predicciones.
+**Matices respecto a las consideraciones:**
+- Para predecir con un modelo final **lineal**, el modelo mixto directo (RE+Mundlak) empata con TE-CV/GLMM-CV (diferencias ≤ 0.01 con $\rho=0.5$) y supera a los demás encodings; con $\rho=0$ gana RE. El encoding con GLMM-CV es la opción para **modelos finales no lineales**.
+- OLS-dummy «pierde precisión» con $N/K$ pequeño, pero su inferencia es válida y RE+Mundlak entrega el **mismo** $\hat\beta$.
+- **Hipótesis refutada:** «la fuga infla el error tipo I». Lo que la fuga produce es atenuación de $\hat\beta$ (estimación y cobertura), no un test de tamaño inválido.
 
 ---
 
@@ -100,24 +102,28 @@ La fórmula usa varianzas verdaderas; la simulación las estima por REML, de ah�
 ### 3.3 Fuga de información y regresor generado
 En el TE con $y$ in-sample, $\tilde z_i$ contiene $y_i$ (por ejemplo, $\lambda(n)\,y_i/n$), así que $\mathrm{Cov}(\tilde z_i,\varepsilon_i)\neq0$ (propiedad P1 violada: *conditional shift*, Prokhorenkova et al., 2018). Además $\tilde z$ es un regresor generado: el MCO clásico ignora la incertidumbre de la primera etapa (Pagan, 1984) y el score de $\beta$ no es Neyman-ortogonal (Chernozhukov et al., 2018).
 
-**Proposición (sesgo del TE ingenuo, caso balanceado, $\rho=0$).** Con $e_l=\bar y_l=\beta\bar x_l+u_l+\bar\varepsilon_l$, se cumple la identidad exacta $y_{lj}=e_l+\beta\tilde x_{lj}+\tilde\varepsilon_{lj}$, donde $\tilde x=x-\bar x_l$ y $\tilde\varepsilon=\varepsilon-\bar\varepsilon_l$. Por Frisch–Waugh–Lovell, $\mathrm{Cov}(x^{\perp e},\tilde\varepsilon)=0$ y
+**Proposición (sesgo del TE ingenuo, caso balanceado, cualquier $\rho$).** Con $e_l=\bar y_l=\beta\bar x_l+u_l+\bar\varepsilon_l$ se cumple la identidad exacta $y_{lj}=e_l+\beta\tilde x_{lj}+\tilde\varepsilon_{lj}$, con $\tilde x=x-\bar x_l$ y $\tilde\varepsilon=\varepsilon-\bar\varepsilon_l$. Como $\tilde x$ y $\tilde\varepsilon$ son independientes de $(\bar x,u,\bar\varepsilon)$ (normalidad), por Frisch–Waugh–Lovell $\mathrm{Cov}(x^{\perp e},\tilde\varepsilon)=0$ y
 
-$$\operatorname{plim}\hat\beta_{TE}=\beta\cdot\frac{1-1/n}{1-\dfrac{\beta^2}{n(\beta^2+n\tau^2+\sigma^2)}}\ \Longrightarrow\ \mathrm{Sesgo}\approx-\frac{\beta}{n}.$$
+$$\operatorname{plim}\hat\beta_{TE}=\beta\,\frac{V_{\tilde x}}{V_{\tilde x}+V_{\bar x}-C^2/V_e},$$
 
-Consecuencias: (i) **no depende de $K$**, así que con $n$ fijo el estimador es inconsistente cuando $K\to\infty$; (ii) como $\mathrm{SE}\propto1/\sqrt{Kn}$, el cociente sesgo/SE crece como $\sqrt{K/n}$ y la cobertura tiende a 0. Verificación con la simulación (balanceado, $\rho=0$, TE ingenuo, $\beta=0.5$):
+con $V_{\tilde x}=(1-\rho^2)(1-1/n)$, $V_{\bar x}=\rho^2+(1-\rho^2)/n$, $C=\beta V_{\bar x}+\rho\tau$ y $V_e=\beta^2V_{\bar x}+\tau^2+\sigma^2/n+2\beta\rho\tau$. Para $\rho=0$ y $n$ grande, $\mathrm{Sesgo}\approx-\beta/n$.
 
-| $\tau^2/\sigma^2$ | $N/K$ | Sesgo simulado | Fórmula |
-|---|---|---|---|
-| 0.5 | 2 / 5 / 20 | −0.229 / −0.090 / −0.025 | −0.235 / −0.095 / −0.025 |
-| 2 | 2 / 5 / 20 | −0.232 / −0.094 / −0.024 | −0.244 / −0.098 / −0.025 |
+Consecuencias: (i) **no depende de $K$**: con $n$ fijo el estimador es inconsistente cuando $K\to\infty$, y como $\mathrm{SE}\propto1/\sqrt{Kn}$ el cociente sesgo/SE crece como $\sqrt{K/n}$ y la cobertura tiende a 0; (ii) **el sesgo es proporcional a $\beta$**: bajo $H_0:\beta=0$, $\hat\beta_{TE}$ es consistente aun con $\rho\neq0$ (la codificación absorbe el efecto de nivel), por lo que el contraste de $H_0$ conserva su tamaño aunque $\hat\beta$ e IC no sirvan. Verificación con la simulación (balanceado, TE ingenuo, $\beta=0.5$, $\sigma^2=1$):
 
-(Derivación completa: `docs/derivacion_sesgo_te.md`.)
+| $\rho$ | $\tau^2/\sigma^2$ | $N/K=2$ sim. / fórmula | $N/K=5$ | $N/K=20$ |
+|---|---|---|---|---|
+| 0 | 0.5 | −0.229 / −0.235 | −0.090 / −0.095 | −0.025 / −0.025 |
+| 0 | 2 | −0.232 / −0.244 | −0.094 / −0.098 | −0.024 / −0.025 |
+| 0.5 | 0.5 | −0.226 / −0.235 | −0.089 / −0.092 | −0.022 / −0.023 |
+| 0.5 | 2 | −0.223 / −0.229 | −0.082 / −0.087 | −0.021 / −0.021 |
+
+Las diferencias (≤ 0.012) se deben a efectos de $K$ finito. (Derivación: `docs/derivacion_sesgo_te.md`.)
 
 ### 3.4 Qué mitiga la CV y qué no
 *Mitiga:* el esquema out-of-fold rompe la dependencia entre $y_i$ y $\tilde z_i$ (elimina el sesgo de sobreajuste). *No mitiga:* (i) el sesgo de regularización: el score no es ortogonal, así que con $\rho\neq0$ queda confusión residual; (ii) la incertidumbre de la primera etapa en el SE; (iii) con $N/K$ pequeño, muchos niveles faltan en el complemento de cada pliegue y se imputan a la media global; (iv) con $K\propto N$ el error por nivel no desaparece, y la condición de tasas del DML no se cumple.
 
 ### 3.5 Extensión Neyman-ortogonal (`dml_cf`)
-Si el modelo es $y=\beta x+g(c)+U$, $x=m(c)+V$, el score $\psi=(\tilde y-\beta\tilde x)\tilde x$ con $\tilde y=y-\hat g_y^{(-f)}(c)$, $\tilde x=x-\hat g_x^{(-f)}(c)$ tiene derivada de Gateaux cero respecto de los nuisances, de modo que el sesgo de regularización es de segundo orden (producto de los errores de $\hat g_y$ y $\hat g_x$). **Hipótesis a contrastar:** con $N/K=2$ los dos errores son del orden de $1/\sqrt n$ y su producto no desaparece, así que `dml_cf` debería mejorar a `te_cv` con $\rho=0.5$ sin llegar a RE+Mundlak/OLS. Si no ocurre, también es un resultado.
+Si el modelo es $y=\beta x+g(c)+U$, $x=m(c)+V$, el score $\psi=(\tilde y-\beta\tilde x)\tilde x$ con $\tilde y=y-\hat g_y^{(-f)}(c)$, $\tilde x=x-\hat g_x^{(-f)}(c)$ tiene derivada de Gateaux cero respecto de los nuisances, de modo que el sesgo de regularización es de segundo orden (producto de los errores de $\hat g_y$ y $\hat g_x$). **Resultado (5.1):** con $N/K=2$ los dos errores son del orden de $1/\sqrt n$ y su producto no desaparece: `dml_cf` mejora a TE-CV con $\rho=0.5$ (sesgo +0.235 vs. +0.318) sin llegar a OLS/RE+Mundlak, y solo con $N/K=20$ queda casi válido (sesgo +0.007, cobertura 0.92).
 
 ---
 
@@ -126,59 +132,85 @@ Si el modelo es $y=\beta x+g(c)+U$, $x=m(c)+V$, el score $\psi=(\tilde y-\beta\t
 - **A — Objetivos.** Comparar estimación, inferencia clásica y predicción de las codificaciones, cuantificando (i) el sesgo de confusión cuando $\rho\neq0$ y (ii) la distorsión inferencial por fuga y regresor generado.
 - **D — Mecanismos generadores.** Diseño factorial completo $3\times3\times2\times2\times2=72$. $\sigma^2=1$, $\beta_0=0$, $\beta=0.5$ (y $\beta=0$ en la corrida nula). Desbalance: $n_l=1+\mathrm{Multinomial}(N-K,p)$, $p_l\propto e^{z_l}$, $z_l\sim N(0,1)$ (mínimo 1 por nivel). En cada réplica: $u$ y tamaños nuevos; el conjunto de prueba comparte niveles y tamaños (niveles no vistos fuera del alcance). Todos los métodos se ajustan a **los mismos datos** de cada réplica (emparejamiento).
 - **E — Estimandos.** $\beta$ (principal); $\alpha_l$ (nivel: intercepto ajustado en $x=0$); $E[Y\mid x,c]$ (predicción); $H_0:\beta=0$ (corrida nula).
-- **M — Métodos.** Los 8 de la corrida principal; en la ampliación, `te_glmm_cv` y `dml_cf`.
+- **M — Métodos.** Los 10 de la sección 3.1: OLS-dummy, RE, RE+Mundlak, JS, TE ingenuo, TE suavizado ($m=1$ y $m^*$), TE-CV, GLMM-FCV y DML (extensión).
 - **P — Medidas.** Sesgo, EmpSE, ECM, ModSE y ModSE/EmpSE, cobertura y cobertura libre de sesgo, ancho, rechazo de $H_0$ (tipo I en la corrida nula), MSE de niveles, exceso de MSE de prueba ($-\sigma^2$), tasa de fallas y de singularidad; todas con MCSE (Tabla 6 de Morris et al.).
 - **Reproducibilidad.** `renv`; semilla base única; flujo L'Ecuyer-CMRG por escenario y sub-flujo por réplica (resultados independientes del número de núcleos); estados del RNG guardados; un archivo por escenario (reanudable).
-- **Validación previa.** Smoke test (DGP con $N$ grande: $\mathrm{Var}(x)=1$, $\mathrm{Corr}(x,u)=\rho$; encoders a mano; OLS-within = `lm`); piloto con $R=50$; corrida completa.
+- **Validación previa.** Al añadir métodos, los 8 originales se reproducen exactamente (288 000 filas idénticas). Smoke test (DGP con $N$ grande: $\mathrm{Var}(x)=1$, $\mathrm{Corr}(x,u)=\rho$; encoders a mano; OLS-within = `lm`); piloto con $R=50$; corrida completa.
 - **Tamaño de simulación.** $\mathrm{MCSE}(\text{cob})=\sqrt{p(1-p)/R}$: 0.97 pp con $p=0.95$ y 2.24 pp en el peor caso ($p=0.5$). Máximo observado: 2.2 pp.
 
 ---
 
-## 5. Resultados obtenidos (corrida principal, 8 métodos, $R=500$)
+## 5. Resultados
 
-*MCSE máximo de la cobertura: 0.022; sin fallas en ningún método. Promedios sobre los demás factores.*
+Corrida principal: 72 escenarios × $R=500$ × 10 métodos, sin fallas. MCSE máximo de la cobertura 0.022 (0.011 en 0.95). Corrida nula ($\beta=0$): mismos escenarios y semillas; `rechazo` = error tipo I, MCSE máximo 0.012 (0.022 en los métodos con tipo I alto). Columnas: OLS, RE, RE+M (Mundlak), JS, TE-ing (ingenuo), TE-m1, TE-EB, TE-CV, GLMM (GLMM-FCV), DML. Promedios sobre los demás factores.
 
-**Cobertura del IC 95 %** (nominal 0.95)
-
-| $\rho$ | $N/K$ | OLS | RE | RE+Mundlak | JS | TE ingenuo | TE suav. EB | TE suav. m=1 | TE-CV |
-|---|---|---|---|---|---|---|---|---|---|
-| 0 | 2 | 0.949 | 0.941 | 0.942 | 0.226 | 0.204 | 0.231 | 0.223 | 0.950 |
-| 0 | 5 | 0.949 | 0.948 | 0.947 | 0.423 | 0.401 | 0.424 | 0.418 | 0.944 |
-| 0 | 20 | 0.952 | 0.951 | 0.952 | 0.686 | 0.673 | 0.686 | 0.684 | 0.951 |
-| 0.5 | 2 | 0.950 | **0.260** | 0.945 | 0.265 | 0.246 | 0.268 | 0.282 | **0.256** |
-| 0.5 | 5 | 0.952 | **0.395** | 0.952 | 0.498 | 0.482 | 0.501 | 0.513 | **0.389** |
-| 0.5 | 20 | 0.949 | **0.629** | 0.949 | 0.787 | 0.779 | 0.788 | 0.792 | **0.636** |
+### 5.1 Corrida principal ($\beta=0.5$)
 
 **Sesgo de $\hat\beta$**
 
-| $\rho$ | $N/K$ | OLS / RE+Mundlak | RE | TE ingenuo | TE suav. EB | TE-CV |
-|---|---|---|---|---|---|---|
-| 0 | 2 / 5 / 20 | ≈ 0 | ≈ 0 | −0.232 / −0.093 / −0.024 | −0.215 / −0.086 / −0.023 | +0.006 / +0.004 / +0.001 |
-| 0.5 | 2 / 5 / 20 | +0.003 / +0.001 / −0.001 | +0.297 / +0.126 / +0.033 | −0.225 / −0.086 / −0.022 | −0.212 / −0.081 / −0.021 | +0.318 / +0.130 / +0.032 |
+| $\rho$ | $N/K$ | OLS | RE | RE+M | JS | TE-ing | TE-m1 | TE-EB | TE-CV | GLMM | DML |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 2 | .003 | .003 | .003 | −.215 | −.232 | −.219 | −.215 | .006 | .005 | .010 |
+| 0 | 5 | .000 | .000 | .000 | −.087 | −.093 | −.088 | −.086 | .004 | .004 | .004 |
+| 0 | 20 | .000 | .000 | .000 | −.023 | −.024 | −.023 | −.023 | .001 | .001 | .001 |
+| 0.5 | 2 | .003 | **.297** | .003 | −.213 | −.225 | −.208 | −.212 | **.318** | **.318** | .235 |
+| 0.5 | 5 | .001 | **.126** | .001 | −.082 | −.086 | −.079 | −.081 | **.130** | **.130** | .068 |
+| 0.5 | 20 | −.001 | .033 | −.001 | −.021 | −.022 | −.021 | −.021 | .032 | .032 | .007 |
 
-**Cobertura vs. $K$** ($\rho=0$, $N/K=20$): TE ingenuo 0.924 ($K=20$) → 0.801 (100) → 0.294 (500). Con $N/K=2$ y $K=500$ la cobertura de todos los TE con fuga es 0.000.
+**Cobertura del IC 95 %** (nominal 0.95)
 
-**Calibración del error estándar (ModSE/EmpSE).** OLS y RE+Mundlak: 0.98–1.01. TE con fuga: 0.90–0.94 con $N/K=2$ y ≈ 1.00 con $N/K=20$. La cobertura libre de sesgo (aprox.) de los TE es 0.92–0.95: **la subcobertura es principalmente sesgo**. RE con $\rho=0.5$: ModSE/EmpSE = 0.87 (con $N/K=2$).
+| $\rho$ | $N/K$ | OLS | RE | RE+M | JS | TE-ing | TE-m1 | TE-EB | TE-CV | GLMM | DML |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 2 | .949 | .941 | .942 | .226 | .204 | .223 | .231 | .950 | .951 | .930 |
+| 0 | 5 | .949 | .948 | .947 | .423 | .401 | .418 | .424 | .944 | .946 | .939 |
+| 0 | 20 | .952 | .951 | .952 | .686 | .673 | .684 | .686 | .951 | .950 | .949 |
+| 0.5 | 2 | .950 | .260 | .945 | .265 | .246 | .282 | .268 | .256 | .257 | .350 |
+| 0.5 | 5 | .952 | .395 | .952 | .498 | .482 | .513 | .501 | .389 | .390 | .610 |
+| 0.5 | 20 | .949 | .629 | .949 | .787 | .779 | .792 | .788 | .636 | .635 | .918 |
 
-**Eficiencia con $\rho=0$ (balanceado, $N/K=2$).** Ancho medio del IC: RE 0.419, RE+Mundlak 0.489, OLS 0.512; RMSE de $\hat\beta$: RE 0.110, OLS/RE+Mundlak 0.127.
+**Efecto de $K$ en la cobertura.** TE ingenuo con $\rho=0$: $N/K=2$: 0.589 ($K=20$), 0.022 (100), 0.000 (500); $N/K=20$: 0.924, 0.801, 0.294. Con $\rho=0.5$ y $N/K=20$: OLS 0.95 (todos los $K$); DML 0.935, 0.933, 0.887; RE 0.906, 0.728, 0.253.
 
-**Predicción (exceso de MSE sobre $\sigma^2$), balanceado.**
+**Calibración (ModSE/EmpSE) y cobertura libre de sesgo.** OLS y RE+M: 0.99–1.01. TE con fuga: 0.905–0.948 con $N/K=2$ y ≈ 1.00 con $N/K=20$; su cobertura libre de sesgo es 0.92–0.95. RE con $\rho=0.5$: 0.87 ($N/K=2$), cobertura libre de sesgo 0.91. **La subcobertura de los TE es sobre todo sesgo.**
 
-| $N/K$ | OLS | RE | RE+Mundlak | TE ingenuo | TE-CV |
-|---|---|---|---|---|---|
-| 2 | 0.529 | 0.389 | **0.349** | 0.576 | 0.396 |
-| 5 | 0.206 | 0.177 | **0.156** | 0.211 | 0.173 |
-| 20 | 0.050 | 0.048 | **0.042** | 0.051 | 0.048 |
+**RMSE de $\hat\beta$.** $\rho=0$, $N/K=2$: RE 0.110; DML 0.119; GLMM 0.120; TE-CV 0.121; OLS/RE+M 0.127; TE con fuga 0.235–0.248. $\rho=0.5$, $N/K=2$: OLS/RE+M 0.147; DML 0.280; RE 0.334; GLMM/TE-CV 0.35.
 
-OLS tiene exceso $\approx\sigma^2/n$ (0.5, 0.2, 0.05). Con $N/K=20$ la elección es casi irrelevante.
+**Exceso de MSE en prueba** (sobre $\sigma^2$)
 
-**MSE de niveles, desbalanceado, $\rho=0$, $N/K=2$.** TE ingenuo 0.798; OLS 0.711; suav. $m=1$ 0.615; JS 0.600; suav. EB 0.585; RE 0.412. El suavizado con $m^*$ gana a $m=1$ en $\rho=0$ (0.585 vs. 0.615; 0.317 vs. 0.337 con $N/K=5$). Con $\rho=0.5$ el orden se invierte (0.519 vs. 0.500, $N/K=2$): el TE codifica $y$ marginalmente, no condicionado en $x$.
+| $\rho$ | $N/K$ | OLS | RE | RE+M | JS | TE-ing | TE-m1 | TE-EB | TE-CV | GLMM | DML |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 2 | .532 | **.351** | .366 | .593 | .631 | .599 | .591 | .436 | .441 | .393 |
+| 0 | 5 | .207 | **.164** | .166 | .230 | .245 | .232 | .229 | .197 | .197 | .190 |
+| 0 | 20 | .051 | **.047** | **.047** | .060 | .062 | .061 | .060 | .057 | .057 | .056 |
+| 0.5 | 2 | .531 | .399 | **.322** | .498 | .525 | .496 | .497 | .333 | .333 | .354 |
+| 0.5 | 5 | .205 | .170 | .139 | .168 | .177 | .169 | .168 | **.133** | **.133** | .156 |
+| 0.5 | 20 | .051 | .048 | .039 | .040 | .040 | .040 | .040 | **.037** | **.037** | .046 |
 
-**Equivalencia con grupos balanceados.** Los cuatro TE lineales (ingenuo, $m=1$, EB, JS) dan resultados idénticos (cobertura 0.211, 0.402, 0.667 con $\rho=0$): cualquier suavizado lineal es una transformación afín de $\bar y_l$ y `lm(y ~ x + e)` es invariante a ella. Solo se diferencian con desbalance (o si $\hat\tau^2=0$).
+OLS tiene exceso ≈ $\sigma^2/n$ (0.5, 0.2, 0.05). Con $\rho=0.5$, RE+M y TE-CV/GLMM empatan (diferencias ≤ 0.01).
 
-**Potencia.** RE y TE-CV muestran potencia 0.97 con $\rho=0.5$ pero está inflada por el sesgo: solo debe reportarse para métodos con tamaño válido.
+**MSE de niveles, desbalanceado.** $\rho=0$, $N/K=2$: TE ingenuo 0.798; OLS 0.711; TE-m1 0.615; JS 0.600; TE-EB 0.585; GLMM 0.503; TE-CV 0.496; DML 0.456; RE+M 0.428; RE 0.412. El suavizado con $m^*$ gana a $m=1$ (0.585 vs. 0.615; 0.317 vs. 0.337 con $N/K=5$). Con $\rho=0.5$ y desbalance, TE-CV, JS y TE-EB superan a RE+M con $N/K\ge5$ (0.082–0.084 vs. 0.113 con $N/K=20$).
+
+**Equivalencia con grupos balanceados.** JS, TE ingenuo, TE-m1 y TE-EB dan resultados idénticos (cualquier suavizado lineal es una transformación afín de $\bar y_l$ y `lm(y ~ x + e)` es invariante). Solo se diferencian con desbalance.
 
 **Singularidad del RE.** 12.5–13.4 % con $K=20$, $N/K=2$, $\tau^2/\sigma^2=0.5$; ≤ 1 % en el resto.
+
+### 5.2 Corrida nula ($\beta=0$): error tipo I empírico (nominal 0.05)
+
+| $\rho$ | $N/K$ | OLS | RE | RE+M | JS | TE-ing | TE-m1 | TE-EB | TE-CV | GLMM | DML |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 2 | .051 | .059 | .058 | .054 | .053 | .053 | .054 | .048 | .049 | .066 |
+| 0 | 5 | .051 | .052 | .053 | .049 | .050 | .050 | .049 | .049 | .050 | .060 |
+| 0 | 20 | .048 | .049 | .048 | .048 | .047 | .048 | .048 | .049 | .050 | .052 |
+| 0.5 | 2 | .050 | **.739** | .055 | .043 | .040 | .043 | .042 | **.768** | **.766** | **.678** |
+| 0.5 | 5 | .048 | **.605** | .047 | .043 | .041 | .045 | .042 | **.669** | **.666** | **.450** |
+| 0.5 | 20 | .051 | **.371** | .051 | .048 | .049 | .047 | .048 | **.454** | **.454** | .098 |
+
+Con $\rho=0.5$ el tipo I de RE sube con $K$: 0.212, 0.590, 0.913 ($K=20,100,500$); TE-CV: 0.246, 0.685, 0.960; DML: 0.152, 0.397, 0.676; OLS y los TE con fuga: ≈ 0.05 en todos los $K$. En esta corrida los TE con fuga tienen sesgo ≈ 0 (0.001–0.005) y cobertura libre de sesgo 0.947–0.960.
+
+### 5.3 Lectura conjunta
+1. **El tipo I y la cobertura cuentan historias distintas** para los TE con fuga: el contraste de $H_0:\beta=0$ es válido (con potencia 0.82–1.00, igual a la de OLS), pero $\hat\beta$ está atenuado en un $\beta/n$ y los IC fallan. Reportar solo el tipo I ocultaría el problema.
+2. **Lo contrario ocurre con RE, TE-CV y GLMM-CV:** con $\rho=0.5$ el sesgo de confusión es independiente de $\beta$ y por eso infla el tipo I. Su potencia alta (0.98) bajo $\beta=0.5$ es falsa.
+3. **DML** reduce el sesgo de regularización, pero con $N/K$ pequeño sigue sin ser válido; solo con $N/K=20$ alcanza tipo I 0.098 y cobertura 0.92.
+4. **GLMM-FCV (REML) y TE-CV (momentos)** coinciden hasta el tercer decimal: la estimación de $\tau^2$ no es el factor relevante.
 
 ---
 
@@ -204,7 +236,7 @@ OLS tiene exceso $\approx\sigma^2/n$ (0.5, 0.2, 0.05). Con $N/K=20$ la elección
 | **Modelos finales** | **Sirve con cualquier modelo** (árboles, GBM, redes) | Requiere un modelo con estructura de efectos aleatorios |
 | **Cómputo** | Barato; escala a $K$ enormes | Más costoso (REML), con riesgo de singularidad si $N/K$ y $\tau^2$ son pequeños (≈ 13 % en nuestro peor caso) |
 
-**Conclusión práctica.** En un modelo lineal gaussiano el encoding es una aproximación en dos etapas de lo que el modelo mixto hace de forma exacta. Nuestros datos lo confirman: RE+Mundlak tiene inferencia válida y el mejor o un empatado error de predicción, y los encodings no superan de forma consistente al mejor modelo mixto. Excepción puntual: con $\rho=0.5$, desbalanceado y $N/K=20$, JS/TE-CV tienen menor MSE de niveles (≈ 0.08 vs. 0.11), a costa de inferencia inválida. El encoding se justifica por una restricción del modelo final (no admite efectos aleatorios) o de cómputo, no por superioridad estadística. Cuando se usa por esa razón, hay que aplicar CV (o GLMM-FCV) y no interpretar $\hat\beta$ ni su SE sin correcciones.
+**Conclusión práctica.** En un modelo lineal gaussiano el encoding es una aproximación en dos etapas de lo que el modelo mixto hace de forma exacta. Los datos lo confirman: RE+Mundlak tiene inferencia válida (cobertura 0.95 y tipo I 0.05) y un error de predicción igual o mejor que cualquier encoding con $\rho=0$ o $\rho=0.5$ (empata con TE-CV/GLMM-CV cuando $\rho=0.5$). Excepción puntual: con $\rho=0.5$, desbalanceado y $N/K\ge5$, JS/TE-CV tienen menor MSE de niveles (≈ 0.08 vs. 0.11 con $N/K=20$). El encoding se justifica por una restricción del modelo final (no admite efectos aleatorios) o de cómputo; entonces conviene CV o GLMM-FCV, y no hay que interpretar $\hat\beta$ ni su IC: solo el contraste de $H_0$ con TE con fuga es fiable, y con TE-CV/GLMM-CV ni siquiera eso si $\rho\neq0$.
 
 ### 6.3 Conexión con Zhu, Qiu & Fu (2024)
 Su resultado (one-hot es óptimo cuando el modelo aplica transformaciones afines a la entrada) concuerda con lo que vemos: OLS-dummy es el método de referencia con inferencia válida (cobertura 0.95 en los 72 escenarios) y los encodings de una columna no lo mejoran para inferir $\beta$. Nuestro aporte lo complementa en dos puntos: (i) esa optimalidad se refiere a la **codificación** como mapa de la entrada; un modelo mixto no es un encoder sino un modelo con **estructura de covarianza**, y con $N/K$ pequeño (donde la condición de «datos suficientes por nivel» falla) la contracción de RE o RE+Mundlak reduce el error de predicción respecto a one-hot (exceso de MSE 0.35 vs. 0.53 con $N/K=2$); (ii) su análisis es predictivo, mientras que aquí se evalúan sesgo, cobertura y error tipo I de $\hat\beta$.
@@ -229,47 +261,47 @@ Su resultado (one-hot es óptimo cuando el modelo aplica transformaciones afines
 
 ---
 
-## 8. Guía de selección (borrador refinado)
+## 8. Guía de selección
 
 **Rama A — Inferencia sobre $\beta$**
 
-| Condición | Recomendación |
-|---|---|
-| $\rho$ desconocido (caso general) | **RE+Mundlak** u **OLS-dummy** (mismo $\hat\beta$, cobertura ≈ 0.95) |
-| $\rho\approx0$ garantizado y $N/K\le5$ | **RE** (RMSE hasta 13 % menor; IC ≈ 18 % más angostos) |
-| Cualquier $\rho$ | **No** usar TE ingenuo, suavizado, JS ni TE-CV para inferir $\beta$ (sesgo $-\beta/n$ o confusión; cobertura 0.0–0.95 según $K$) |
+| Objetivo | Condición | Recomendación |
+|---|---|---|
+| Estimar $\beta$, IC y contrastes | $\rho$ desconocido (caso general) | **RE+Mundlak** u **OLS-dummy** (cobertura 0.95, tipo I 0.05) |
+| Estimar $\beta$, IC y contrastes | $\rho\approx0$ garantizado, $N/K\le5$ | **RE** (RMSE 0.110 vs. 0.127; IC ≈ 18 % más angostos) |
+| Solo decidir si $\beta\neq0$ | Cualquier $\rho$ | TE con fuga (ingenuo, suavizado, JS): tipo I 0.04–0.054 y potencia igual a OLS; **no** reportar $\hat\beta$ ni IC |
+| Cualquiera | $\rho\neq0$ | **No** usar RE sin Mundlak, TE-CV ni GLMM-CV (tipo I 0.37–0.77, hasta 0.96 con $K=500$) |
+| Cualquiera | $\rho\neq0$, $N/K\ge20$ | DML es aceptable (cobertura 0.92, tipo I 0.098); con $N/K\le5$ no |
 
 **Rama B — Predicción / estimación de niveles**
 
 | Condición | Recomendación |
 |---|---|
-| Modelo final **lineal** y $N/K\le5$ | **RE+Mundlak** (exceso de MSE 0.35 vs. 0.53 OLS y 0.58 TE ingenuo con $N/K=2$) |
-| Modelo final **no lineal** (GBM, árboles, redes) | GLMM-FCV o TE suavizado con CV de 5 pliegues; evitar TE ingenuo |
+| Modelo final lineal, $\rho=0$ | **RE** (exceso 0.351 vs. 0.532 de OLS con $N/K=2$) |
+| Modelo final lineal, $\rho\neq0$ o desconocido | **RE+Mundlak** o TE-CV/GLMM-CV (empate; diferencias ≤ 0.01) |
+| Modelo final no lineal (GBM, árboles, redes) | GLMM-FCV o TE suavizado con CV de 5 pliegues; evitar TE ingenuo |
+| Desbalance con TE | Suavizado con $m^*$ estimado; el ingenuo es el peor |
 | $N/K\ge20$ | Cualquier método (diferencias ≈ 0.01) |
-| Grupos desbalanceados con TE | Suavizado con $m^*$ estimado; ingenuo es el peor |
-
-*(Los renglones de `te_glmm_cv` y `dml_cf` se confirman con la ampliación.)*
 
 ---
 
 ## 9. Próximos pasos y calendario
 
-**Ampliación computacional (hoy, 7 dic)**
-1. Smoke test: `Rscript scripts/01_smoke_test.R` (valida los 10 métodos).
-2. Corrida nula: `Rscript scripts/05_run_null.R 3` y principal con 10 métodos: `Rscript scripts/03_run_full.R 3 overwrite` (estimo 1–2 h entre ambas con 3 núcleos).
-3. Resúmenes: `Rscript scripts/04_summarize.R results/raw main` y `... results/raw_null null`.
-4. Los 8 métodos originales deben reproducir **exactamente** los resultados anteriores (los nuevos se añaden al final del registro). Si no coinciden, avisen.
+**Hecho:** piloto, corrida principal (10 métodos), corrida nula, verificación de reproducibilidad, resúmenes y zip plots.
 
-**Calendario**
+**Pendiente, en orden de prioridad**
+1. **Aplicación a Saber 11** (protocolo en la sección 7): falta el archivo y los nombres de las columnas.
+2. **Elegir 3–4 figuras del artículo** (sesgo, cobertura, tipo I y predicción por $N/K$ y $\rho$; un zip plot con $K=500$, $N/K=2$, $\rho=0.5$).
+3. **Redactar el artículo** (≤ 10 páginas sin referencias) con las secciones 3–8 de este informe.
+4. **Diapositivas** (8 minutos): 4 mensajes: (i) sesgo $-\beta/n$ del TE y por qué desaparece bajo $H_0$; (ii) confusión de RE con $\rho\neq0$ y la solución de Mundlak; (iii) encoding frente a modelo mixto; (iv) la guía.
 
 | Fecha | Meta |
 |---|---|
-| 7 dic | Ampliación + empezar el esqueleto del artículo |
-| 8 dic | Archivo de Saber 11; preparar scripts de la aplicación |
+| 8 dic | Archivo de Saber 11; scripts de la aplicación |
 | 9 dic | Quiz 4 (día ligero) |
 | 10 dic | Aplicación Saber 11; redacción de Resultados |
-| 11 dic | Guía de selección final; zip plots y nested-loop plot |
-| 12–13 dic | Borrador completo (≤ 10 págs.); diapositivas |
+| 11 dic | Figuras finales; redacción de Metodología y Marco teórico |
+| 12–13 dic | Borrador completo y diapositivas |
 | 14 dic | Parcial 2 (solo revisión) |
 | 15 dic | **Entrega antes de las 18:00** (límite 23:59; penalidad −0.5 por hora o fracción) |
 | 16 dic | Exposición: 8 min, desde las 6:30 am |
@@ -281,13 +313,12 @@ Su resultado (one-hot es óptimo cuando el modelo aplica transformaciones afines
 - Nombres: «Artículo Trabajo final ML Apellido1_Apellido2» y «Presentación Trabajo final ML Apellido1_Apellido2» (−0.2 c/u si fallan).
 - Reporte ≤ 10 páginas sin contar referencias: título, integrantes, resumen y *abstract* en inglés, ≤ 5 palabras clave, introducción, marco teórico, metodología, resultados, conclusiones/limitaciones/trabajo futuro, referencias.
 - Rúbrica: redacción 10 %, marco teórico 10 %, metodología 10 %, resultados 10 %, diapositivas 10 %, manejo de la audiencia 30 %, tiempo 10 % (cada minuto de más entre 1 y 2 resta 5 %), interacción 10 %.
-- La presentación pesa 60 %: ensayar con cronómetro; 3–4 mensajes (sesgo $-\beta/n$, RE+Mundlak, encoding vs. mixto, guía).
 
 ---
 
 ## 10. Limitaciones
 
-Alcance en regresión gaussiana (clasificación queda como trabajo futuro); un solo DGP con una covariable; $\sigma^2$, $\beta$ fijos; niveles no vistos fuera de la simulación; inferencia de `lmer` con Wald-z sin corrección de grados de libertad (la diferencia con $t$ fue ≤ 0.01 en la cobertura); el sesgo del TE se derivó para el caso balanceado con $\rho=0$; la fórmula de sesgo del RE usa varianzas verdaderas.
+Alcance en regresión gaussiana (clasificación queda como trabajo futuro); un solo DGP con una covariable; $\sigma^2$ y $\beta$ fijos (un solo valor de $\beta\neq0$: el sesgo del TE es proporcional a $\beta$); niveles no vistos fuera de la simulación; inferencia de `lmer` con Wald-z sin corrección de grados de libertad (tipo I 0.058–0.061 con $K=20$, $N/K=2$); el sesgo del TE se derivó para el caso balanceado y la fórmula de sesgo del RE usa varianzas verdaderas; no se calcularon MCSE del exceso de MSE ni del MSE de niveles, por lo que diferencias ≤ 0.01 en predicción se interpretan como empates; los promedios de las tablas mezclan escenarios heterogéneos ($K$, $\tau^2/\sigma^2$, balance).
 
 ---
 
