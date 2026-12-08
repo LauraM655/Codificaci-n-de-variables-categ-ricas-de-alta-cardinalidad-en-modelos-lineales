@@ -25,5 +25,5 @@ Rscript scripts/04_summarize.R    # CSV + figuras
 núcleos: stream L'Ecuyer-CMRG por escenario y sub-stream por réplica, semilla base en `R/config.R`.
 
 ## Estado
-Código escrito sin haber sido ejecutado en el entorno de diseño: el primer paso es el smoke test.
+Smoke test y piloto ejecutados (OK). Corrida principal (8 métodos) completa; ampliada a 10 métodos (+ te_glmm_cv, dml_cf) y corrida nula (beta1 = 0) pendientes de ejecutar: ver docs/informe_metodologico.md.
 Ver `docs/plan_trabajo.md` para el calendario hasta el 15 de diciembre.

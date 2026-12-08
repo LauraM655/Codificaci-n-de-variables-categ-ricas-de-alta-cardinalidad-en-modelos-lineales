@@ -8,3 +8,4 @@ results/pilot/
 data/raw/
 *.log
 .DS_Store
+results/raw_null/

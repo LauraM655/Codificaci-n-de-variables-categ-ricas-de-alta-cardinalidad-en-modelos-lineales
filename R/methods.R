@@ -56,6 +56,31 @@ fit_te <- function(train, test, cfg, enc_fun) {
        singular = NA)
 }
 
+# (4) Extensión Neyman-ortogonal (Chernozhukov et al. 2018): partialling-out con cross-fitting.
+# Residualiza y y x sobre la categoría con medias suavizadas out-of-fold y regresa residuo sobre residuo.
+# SE = sandwich HC0 del score; inferencia normal.
+fit_dml <- function(train, test, cfg) {
+  N <- nrow(train); g <- train$g; gi <- as.integer(g)
+  folds <- sample(rep_len(seq_len(cfg$folds_te), N))
+  yt <- numeric(N); xt <- numeric(N)
+  for (f in seq_len(cfg$folds_te)) {
+    hold <- folds == f
+    ey <- enc_smooth(train$y[!hold], g[!hold])$levels
+    ex <- enc_smooth(train$x[!hold], g[!hold])$levels
+    yt[hold] <- train$y[hold] - ey[gi[hold]]
+    xt[hold] <- train$x[hold] - ex[gi[hold]]
+  }
+  sxx <- sum(xt^2)
+  b <- sum(xt * yt) / sxx
+  e <- yt - b * xt
+  se <- sqrt(sum(xt^2 * e^2)) / sxx
+  level_hat <- enc_smooth(train$y, g)$levels - b * enc_smooth(train$x, g)$levels
+  list(beta = b, se = se, df = Inf, level_hat = level_hat,
+       pred_test = level_hat[as.integer(test$g)] + b * test$x, singular = NA)
+}
+
+# NOTA: los métodos nuevos se añaden AL FINAL del registro para que los resultados de los métodos
+# anteriores no cambien (cada método consume el RNG después de los anteriores dentro de la réplica).
 methods_registry <- list(
   ols_dummy    = function(tr, te, cfg) fit_ols_dummy(tr, te, cfg),
   re           = function(tr, te, cfg) fit_re(tr, te, cfg, mundlak = FALSE),
@@ -64,5 +89,7 @@ methods_registry <- list(
   te_naive     = function(tr, te, cfg) fit_te(tr, te, cfg, enc_naive),
   te_smooth_m1 = function(tr, te, cfg) fit_te(tr, te, cfg, function(y, g) enc_smooth(y, g, m = 1)),
   te_smooth_eb = function(tr, te, cfg) fit_te(tr, te, cfg, function(y, g) enc_smooth(y, g)),
-  te_cv        = function(tr, te, cfg) fit_te(tr, te, cfg, function(y, g) enc_oof(y, g, cfg$folds_te))
+  te_cv        = function(tr, te, cfg) fit_te(tr, te, cfg, function(y, g) enc_oof(y, g, cfg$folds_te)),
+  te_glmm_cv   = function(tr, te, cfg) fit_te(tr, te, cfg, function(y, g) enc_glmm_oof(y, g, cfg$folds_te)),
+  dml_cf       = function(tr, te, cfg) fit_dml(tr, te, cfg)
 )

@@ -67,6 +67,9 @@ run_grid <- function(grid, cfg, out_dir, overwrite = FALSE, verbose = TRUE, root
     }
     t0 <- Sys.time()
     streams <- make_streams(cfg, sc$scenario_id, cfg$R)
+    # Estados del RNG al inicio de cada réplica (Morris et al. 2019): permiten reproducir una
+    # réplica puntual y ampliar R (make_streams con R mayor reproduce las primeras R réplicas).
+    saveRDS(streams, file.path(out_dir, sprintf("states_%03d.rds", sc$scenario_id)))
     res <- if (is.null(cl)) {
       lapply(streams, run_one_rep, sc = sc, cfg = cfg)
     } else {

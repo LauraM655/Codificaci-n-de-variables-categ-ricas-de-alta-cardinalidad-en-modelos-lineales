@@ -41,15 +41,23 @@ summarise_results <- function(raw, cfg = config) {
       n_ok         = sum(!fail),
       fail_rate    = mean(fail),
       bias         = mean(beta1_hat[!fail]) - cfg$beta1,
+      mcse_bias    = sd(beta1_hat[!fail]) / sqrt(n_ok),
       emp_sd       = sd(beta1_hat[!fail]),
-      rmse         = sqrt(mean((beta1_hat[!fail] - cfg$beta1)^2)),
-      mean_se      = mean(se[!fail]),
-      se_ratio     = mean_se / emp_sd,
+      mcse_emp_sd  = emp_sd / sqrt(2 * (n_ok - 1)),
+      mse          = mean((beta1_hat[!fail] - cfg$beta1)^2),
+      mcse_mse     = sqrt(sum(((beta1_hat[!fail] - cfg$beta1)^2 - mse)^2) / (n_ok * (n_ok - 1))),
+      rmse         = sqrt(mse),
+      # Morris et al. (2019): ModSE = sqrt(mean(SE^2)); se_ratio = ModSE / EmpSE
+      mod_se       = sqrt(mean(se[!fail]^2)),
+      se_ratio     = mod_se / emp_sd,
       coverage     = mean(cover[!fail]),
       mcse_cov     = sqrt(coverage * (1 - coverage) / n_ok),
+      # cobertura libre de sesgo: centra los IC en la media de las estimaciones
+      cover_be     = mean(abs(beta1_hat[!fail] - mean(beta1_hat[!fail])) <= width[!fail] / 2),
       width        = mean(width[!fail]),
-      type1        = 1 - coverage,
-      power0       = mean(power0[!fail]),
+      mcse_width   = sd(width[!fail]) / sqrt(n_ok),
+      type1        = 1 - coverage,           # dualidad: H0 en el valor verdadero
+      power0       = mean(power0[!fail]),    # con beta1 = 0 (corrida nula) es el error tipo I
       lvl_mse      = mean(lvl_mse[!fail]),
       lvl_bias     = mean(lvl_bias[!fail]),
       test_mse     = mean(test_mse[!fail]),

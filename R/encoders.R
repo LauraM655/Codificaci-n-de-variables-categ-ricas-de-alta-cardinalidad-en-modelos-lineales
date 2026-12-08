@@ -77,15 +77,36 @@ enc_js <- function(y, g) {
 
 # (d) TE suavizado con validación cruzada F-fold: la codificación de cada fila se calcula
 # sin ella (out-of-fold). Los niveles para prueba usan todo el entrenamiento.
-enc_oof <- function(y, g, F = 5L) {
+enc_oof <- function(y, g, F = 5L,
+                    level_fun = function(y, g) enc_smooth(y, g)$levels) {
   N <- length(y)
   folds <- sample(rep_len(seq_len(F), N))
   gi <- as.integer(g)
   e_tr <- numeric(N)
   for (f in seq_len(F)) {
     hold <- folds == f
-    e_f <- enc_smooth(y[!hold], g[!hold])$levels
+    e_f <- level_fun(y[!hold], g[!hold])
     e_tr[hold] <- e_f[gi[hold]]
   }
-  list(train = e_tr, levels = enc_smooth(y, g)$levels)
+  list(train = e_tr, levels = level_fun(y, g))
 }
+
+# (e) GLMM-FCV (Pargent et al. 2022): codificación = moda condicional de un LMM
+# y ~ 1 + (1 | g) ajustado por REML; niveles ausentes => intercepto global.
+glmm_levels <- function(y, g) {
+  K <- nlevels(g)
+  out <- tryCatch({
+    d <- data.frame(y = y, g = droplevels(g))
+    fit <- suppressMessages(suppressWarnings(
+      lmer(y ~ 1 + (1 | g), data = d, REML = TRUE,
+           control = lmerControl(check.conv.singular = "ignore"))))
+    mu <- lme4::fixef(fit)[[1]]
+    re <- lme4::ranef(fit)$g
+    e <- rep(mu, K)
+    e[match(rownames(re), levels(g))] <- mu + re[, 1]
+    e
+  }, error = function(err) enc_smooth(y, g)$levels)
+  out
+}
+
+enc_glmm_oof <- function(y, g, F = 5L) enc_oof(y, g, F, level_fun = glmm_levels)
